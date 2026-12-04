@@ -1,0 +1,45 @@
+name: Publish reviewer website
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate and stage the seven permitted public assets
+        run: |
+          printf '%s  %s\n' 5f0e16ec90aefbfd3ec303cdbc307abe4c601ab2a18770b0121c870bf2938042 blind_packet.json | sha256sum -c -
+          node --check core.js
+          node --check review.js
+          node --check hosted.js
+          node -e 'const p=require("./blind_packet.json");require("./core.js").validatePacket(p);console.log("Validated "+p.cases.length+" blind scenarios")'
+          mkdir _site
+          cp index.html styles.css core.js review.js hosted.js blind_packet.json .nojekyll _site/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - uses: actions/deploy-pages@v4
+        id: deployment
