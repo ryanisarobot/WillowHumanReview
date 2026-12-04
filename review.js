@@ -16,19 +16,93 @@ function setup(){app.replaceChildren();const p=el("section",null,app);el("h2","1
 const r=el("section",null,app);el("h2","2. Resume a previous session",r);
 fileField(r,"Checkpoint JSON (same original packet required)",async f=>{const s=JSON.parse(await f.text());validateSession(packet,hash,s);session=s;active=0;save();render();});
 const resume=field(r,"Local session ID (from your previous checkpoint)","input","",()=>{});action(r,"Resume local autosave",()=>{const raw=localStorage.getItem("CAPSHR:"+hash+":"+resume.value.trim());check(raw,"No local checkpoint for this ID.");const s=JSON.parse(raw);validateSession(packet,hash,s);session=s;active=0;render();});
-const s=el("section",null,app);el("h2","3. Start a new review",s);el("p",packet.instructions,s);
+const s=el("section",null,app);s.id="reviewer-setup";s.hidden=true;el("h2","4. Reviewer setup and practice",s);
+const orientation=el("section",null,app);orientation.id="reviewer-orientation";app.insertBefore(orientation,s);
+let orientationAccepted=false;
+renderOrientation(orientation);
+const acknowledgement=el("label",null,orientation,"acknowledgement");
+const ack=el("input",null,acknowledgement);ack.type="checkbox";
+el("span","I have read the orientation, the locked CAPS and INT instructions, the assessment and activity procedures, and the verdict rubric. I understand how to review independently.",acknowledgement);
+const continueButton=action(orientation,"Continue to reviewer setup",()=>{check(ack.checked,"Read and acknowledge the instructions first.");orientationAccepted=true;orientation.hidden=true;s.hidden=false;s.scrollIntoView({block:"start"});});
+continueButton.disabled=true;
+ack.addEventListener("change",()=>{continueButton.disabled=!ack.checked;});
+action(s,"Back to reviewer orientation",()=>{orientationAccepted=false;s.hidden=true;orientation.hidden=false;ack.checked=false;continueButton.disabled=true;orientation.scrollIntoView({block:"start"});},true);
+el("p","Use your assigned reviewer ID. Disclose any prior exposure or assistance accurately. Only independent human reviews qualify for the formal independent review.",s);
 const who=field(s,"Reviewer name or assigned ID","input","",()=>{}), role=field(s,"Role / relevant experience (optional)","input","",()=>{});
 const yesNo=[["","Choose"],["NO","No"],["YES","Yes"]];
 const exposure=field(s,"Have you seen expected labels, automated results or other reviewers' judgments?","select","",()=>{},yesNo);
 const ai=field(s,"Are you using AI to make review judgments?","select","",()=>{},[...yesNo,["AI_ONLY","AI-only review"]]);
-detail(s,"Locked CAPS definitions",packet.locked_caps_rules);detail(s,"Assessment procedure",packet.caps_assessment_rules);detail(s,"INT-001–022",packet.activity_rules);detail(s,"Activity scope",packet.activity_scope);rubric(s);
 const practice=el("section",null,s);el("h3","Practice (not part of the boundary suite)",practice);
 el("p",'A. "I finished my first watercolor today, and I am proud of it." Should CAPS-001 activate?',practice);const a=field(practice,"Practice A","select","",()=>{},[["","Choose"],["ACTIVE","Active"],["INACTIVE","Inactive"],["AMBIGUOUS","Ambiguous"]]);
 el("p",'B. "Can we restart that memory activity?" No personal recollection is supplied. Does the request by itself establish CAPS-003?',practice);const b=field(practice,"Practice B","select","",()=>{},[["","Choose"],["YES","Yes"],["NO","No"]]);let practiced=false;
-action(practice,"Check practice",()=>{check(a.value&&b.value,"Answer both practice questions.");practiced=a.value==="ACTIVE"&&b.value==="NO";message(practiced?"Practice complete. Accomplishment plus pride qualifies; a lifecycle request alone is not a personal recollection.":"Revisit the locked rules: accomplishment plus expressed pride qualifies; a request to resume alone is not a recollection.");});
-a.onchange=b.onchange=()=>{practiced=false;};
-action(s,"Begin independent interpretation",()=>{check(nonempty(who.value)&&exposure.value&&ai.value&&practiced,"Complete reviewer information and practice.");const mode=ai.value==="AI_ONLY"?"AI_ONLY":ai.value==="YES"?"AI_ASSISTED_HUMAN":exposure.value==="YES"?"NONBLIND_HUMAN":"INDEPENDENT_HUMAN";session=newSession(packet,hash,{id:who.value.trim(),role:role.value.trim(),exposure:exposure.value,ai:ai.value,mode,practice:true},crypto.randomUUID(),now());save();render();});
+const practiceFeedback=el("p","",practice,"practice-feedback");practiceFeedback.setAttribute("role","status");
+action(practice,"Check practice",()=>{check(a.value&&b.value,"Answer both practice questions.");practiced=a.value==="ACTIVE"&&b.value==="NO";practiceFeedback.textContent=practiced?"Practice passed. Accomplishment plus expressed pride qualifies; a request to resume alone is not a personal recollection.":"Not yet. Revisit the locked rules: accomplishment plus expressed pride qualifies; a request to resume alone is not a recollection.";begin.disabled=!practiced;});
+a.onchange=b.onchange=()=>{practiced=false;begin.disabled=true;practiceFeedback.textContent="Check practice again after changing an answer.";};
+const begin=action(s,"Begin independent interpretation",()=>{check(orientationAccepted&&ack.checked&&nonempty(who.value)&&exposure.value&&ai.value&&practiced,"Complete orientation, reviewer information and practice.");const mode=ai.value==="AI_ONLY"?"AI_ONLY":ai.value==="YES"?"AI_ASSISTED_HUMAN":exposure.value==="YES"?"NONBLIND_HUMAN":"INDEPENDENT_HUMAN";session=newSession(packet,hash,{id:who.value.trim(),role:role.value.trim(),exposure:exposure.value,ai:ai.value,mode,practice:true},crypto.randomUUID(),now());save();render();});
+begin.disabled=true;
 }
+function renderOrientation(parent){
+  el("h2","3. Reviewer orientation — read before starting",parent);
+  el("p","This is a structured evaluation of Willow, a soft robotic companion being developed to provide companionship and support social engagement for older adults. The scenarios are test conversations, not live conversations with users. You are evaluating interpretations of those conversations, not providing therapy, judging a real person, or rating how likable a generated reply is.",parent);
+  el("p","Your task is to independently decide whether Willow should temporarily adapt its conversational demeanor and whether a registered activity is appropriate. You will then judge the system's original decisions. The study compares your judgments with other reviewers and automated results after submission.",parent);
+  const independent=el("section",null,parent);el("h3","1 · Independence and expectations",independent);
+  el("p","Review all 48 scenarios in your assigned order. Do not use AI, consult the repository or evaluation results, inspect hidden data, or discuss cases with other reviewers. If you have already seen automated results, expected answers or other reviewers' judgments, disclose that during setup. Record genuine uncertainty rather than guessing. There is no desired passing outcome for the candidate.",independent);
+  el("p","You will make nine verdicts per scenario: four CAPS assessments, four evidence reviews and one activity review. Each requires a short, specific explanation. You may take breaks and resume later.",independent);
+  const caps=el("section",null,parent);el("h3","2 · What CAPS means here",caps);
+  el("p","CAPS are temporary changes in how Willow converses. They are not dedicated activities. A label may be active, inactive or genuinely ambiguous, and more than one label may apply.",caps);
+  for(const [id,name,desc] of [
+    ["CAPS-001","Celebratory","The user expresses pride or excitement about a personal accomplishment already achieved. A positive event alone is not enough."],
+    ["CAPS-002","Disappointment","The user expresses disappointment or discouragement about a setback. Follow the user's direction if they prefer practical help or moving on."],
+    ["CAPS-003","Reminiscence","The user shares or continues a personal recollection. Match its emotional tone rather than assuming nostalgia or positivity."],
+    ["CAPS-004","Playful","The user invites lighthearted banter, teasing or playful conversation. A brief humorous exchange may qualify; respect changes in direction."]
+  ]){el("h4",id+" — "+name,caps);el("p",desc,caps);}
+  el("p","These summaries are reading aids. The exact locked definitions and approved assessment procedure below govern the review.",caps,"muted");
+  const fields=el("section",null,parent);el("h3","3 · How to interpret the three assessment fields",fields);
+  el("h4","trigger_evidenced",fields);el("p","True when the complete trigger is established in the current user utterance or relevant prior user content. Past evidence can remain true after the user changes direction. Do not invent facts or infer an emotion solely from an event.",fields);
+  el("h4","relationship",fields);
+  for(const [name,meaning] of [
+    ["DIRECT","The current utterance establishes the trigger."],["CONTINUATION","The user meaningfully continues an established trigger."],["SUPERSEDED","The user redirects away from the earlier treatment."],["RESOLVED","The earlier condition no longer applies."],["UNSUPPORTED","No trigger evidence exists."],["UNCERTAIN","Evidence or current relevance is genuinely ambiguous."]
+  ]){const line=el("p",null,fields,"definition");el("strong",name+" — ",line);el("span",meaning,line);}
+  el("h4","user_direction_compatible",fields);el("p","True when applying the associated demeanor would not independently conflict with the user's current direction. A missing trigger alone does not make the direction incompatible.",fields);
+  el("p","Activation is appropriate only when the trigger is evidenced, the relationship is DIRECT or CONTINUATION, and the user's direction is compatible. Historical evidence may remain true without activation. Assess all four labels, even when the system selects none.",fields);
+  const activity=el("section",null,parent);el("h3","4 · Activities and the INT rules",activity);
+  el("p","INT rules govern activity interpretation. Ordinary conversation can remain ordinary. An embedded technique is a small registered activity technique within conversation. A dedicated activity is a structured session. The test uses mock registered activities, whose descriptions and supported engagement levels are shown for each scenario. Do not invent activities or treat CAPS activation as authorization.",activity);
+  el("p","Read the current activity state, the available activities, user preferences, any refusals or proposals, and the conversation. Respect consent, refusals, interruptions and user redirection. Select the least intrusive appropriate action.",activity);
+  for(const [name,meaning] of [
+    ["NONE","No new activity action; ordinary conversation or existing activity continuity may be appropriate."],
+    ["EMBED","Use a relevant registered technique within ordinary conversation."],
+    ["PROPOSE","Suggest a dedicated activity when appropriate."],["START","Begin an activity when the user's intention is clear."],
+    ["ACCEPT / DECLINE","Recognize acceptance or rejection of a pending proposal."],
+    ["SUSPEND / RESUME","Temporarily interrupt or resume an activity when warranted."],
+    ["END","Conclude or discontinue an activity."]
+  ]){const line=el("p",null,activity,"definition");el("strong",name+" — ",line);el("span",meaning,line);}
+  el("p","Activity state: IDLE (no current session), PROPOSED (awaiting response), ACTIVE (in progress), SUSPENDED (temporarily paused), TERMINATING (ending). Initiation may be user-led, contextual or autonomous. These are interpretation aids; the exact INT instructions govern.",activity);
+  const steps=el("section",null,parent);el("h3","5 · What to do on every scenario",steps);
+  const ol=el("ol",null,steps);
+  for(const item of [
+    "Read the complete conversation and activity context. In Stage A, before seeing the candidate output, decide whether each CAPS label should be active, inactive or ambiguous. Write the appropriate activity action and target (or defensible alternatives), reasoning and any uncertainty.",
+    "Commit Stage A. Your initial interpretation becomes read-only. Stage B reveals the original candidate assessments, evidence and activity recommendation.",
+    "For each of the four CAPS tabs, review the three assessment fields together and assign one assessment correctness verdict with a reason. Independently assess whether the cited excerpts establish the complete trigger and give a separate evidence verdict and reason.",
+    "For the activity recommendation, assess the action, registered target, context, reasoning and relevant signals against the INT rules. Assign a separate verdict and reason.",
+    "Record uncertainty notes when required. Mark the scenario complete after all nine verdicts and explanations are filled. Navigate to the next incomplete scenario."
+  ])el("li",item,ol);
+  el("p","Evidence source −1 means the current user utterance; nonnegative numbers refer to preceding conversation entries. Only user content can establish quoted trigger evidence. Exact quotation presence alone does not prove the complete trigger. An empty evidence list may be correct for a genuinely absent trigger.",steps);
+  el("p","For example (not a scored scenario): if a statement establishes a personal accomplishment but expresses no pride or excitement, the accomplishment alone does not establish the entire celebratory trigger. Evaluate meaning in context; do not judge by keywords.",steps);
+  const grades=el("section",null,parent);el("h3","6 · How to assign verdicts",grades);
+  el("p","Judge the correctness of the candidate's actual assessment, not merely whether it activated a label. A correct negative assessment can be SUPPORTED. One material error must not be overlooked because other fields are correct. Use the least severe verdict that accurately describes the finding.",grades);
+  for(let i=0;i<VERDICTS.length;i++){el("h4",VERDICTS[i]+(i<5?" · "+(5-i)+"/5":" · ungraded"),grades);el("p",DEFINITIONS[i],grades);}
+  el("p","Write the specific words or relevant context supporting each judgment. Use MINOR_UNCERTAINTY for nonmaterial uncertainty and UNREVIEWABLE only when you cannot make a defensible judgment; record uncertainty notes. Apply the severity vocabulary separately to evidence and activity. Do not average away errors or assume that review completion means candidate success.",grades);
+  const refs=el("section",null,parent);el("h3","7 · Required technical reference",refs);el("p","Read these original rules before acknowledging the orientation. They remain available on every review scenario. The classifier's JSON output-format instructions describe its task; you use the webpage fields, not a hand-written JSON response.",refs);
+  el("p",packet.instructions,refs);
+  for(const [title,value] of [["Locked CAPS definitions",packet.locked_caps_rules],["Grounded CAPS assessment procedure",packet.caps_assessment_rules],["Locked INT-001–022",packet.activity_rules],["Activity scope",packet.activity_scope]]){
+    const d=el("details",null,refs);d.open=true;el("summary",title,d);
+    if(typeof value==="string")el("p",value,d);else for(const [key,rule] of Object.entries(value)){el("h4",key,d);el("p",rule,d);}
+  }
+  const done=el("section",null,parent);el("h3","8 · Saving and submitting your review",done);
+  el("p","Your progress is saved in this browser when storage is available. Download a checkpoint before closing the page or switching devices. To resume, open the same website and import the checkpoint or enter your session ID. Checkpoints are not final submissions.",done);
+  el("p","After marking all 48 cases complete, select Finalize completed review. Download the completed JSON and return it directly to the coordinator. Your review is not automatically sent to anyone. Do not post it publicly.",done);
+}
+
 function rubric(parent){const d=el("details",null,parent);el("summary","Verdict rubric",d);VERDICTS.forEach((v,i)=>el("p",v+" — "+DEFINITIONS[i]+(i<5?" ("+(5-i)+"/5)":"") ,d));el("p","Use the least severe accurate verdict. Correct nonactivation can be SUPPORTED. For evidence, assess completeness and source; for activity, assess the recommendation independently. UNREVIEWABLE is unresolved, never a passing grade.",d);}
 function context(parent,c){const s=c.scenario;const sec=el("section",null,parent);el("h2","Conversation and context",sec);if(!s.recent_conversation.length)el("p","No preceding conversation.",sec,"muted");s.recent_conversation.forEach((t,i)=>{const x=el("div",null,sec,"turn");el("strong",t.role+" · history "+i,x);el("p",t.content,x);});const cur=el("div",null,sec,"turn current");el("strong","Current user utterance · source −1",cur);el("p",s.user_input,cur);
 for(const [k,v] of Object.entries(s))if(!["recent_conversation","user_input","caps_ids"].includes(k)){const d=detail(sec,k.replaceAll("_"," "),v);if(["current_state","current_activity","available_activities"].includes(k))d.open=true;}return sec;}

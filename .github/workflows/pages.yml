@@ -22,6 +22,7 @@ jobs:
           node --check core.js
           node --check review.js
           node --check hosted.js
+          node --test test_orientation.js
           node -e 'const p=require("./blind_packet.json");require("./core.js").validatePacket(p);console.log("Validated "+p.cases.length+" blind scenarios")'
           mkdir _site
           cp index.html styles.css core.js review.js hosted.js blind_packet.json .nojekyll _site/
