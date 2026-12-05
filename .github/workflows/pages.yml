@@ -29,7 +29,7 @@ jobs:
           node --test int-review/test.js
           mkdir -p _site/int-review
           cp index.html styles.css core.js review.js hosted.js blind_packet.json .nojekyll _site/
-          cp int-review/index.html int-review/style.css int-review/core.js int-review/app.js _site/int-review/
+          cp int-review/index.html int-review/style.css int-review/core.js int-review/app.js int-review/review-packet.enc.json _site/int-review/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

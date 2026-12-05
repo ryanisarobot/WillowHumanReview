@@ -23,12 +23,28 @@ async function init(bytes,remember){
 }
 function setup(){
   document.getElementById("packet-access").hidden=false;
-  root.replaceChildren();const s=el("section",null,root);el("h2","Import the downloaded review packet",s);
-  el("p","Choose the exact downloaded JSON. Its Git blob hash is verified before the cases are displayed.",s);
-  const remember=checkbox(s,"Remember private packet on this browser (only on a trusted computer)",true);
-  file(s,"Choose downloaded int_review_data.json",async f=>init(new Uint8Array(await f.arrayBuffer()),remember.checked));
-  el("p","No credentials or API keys are entered into this page. GitHub authentication is used only on GitHub.",s,"muted");
+  root.replaceChildren();const s=el("section",null,root);el("h2","Unlock and begin review",s);
+  el("p","Enter the access code to load all 88 questions automatically. No JSON download or editing is needed.",s);
+  const code=field(s,"Reviewer access code","input","");code.type="password";code.autocomplete="off";code.spellcheck=false;code.placeholder="Paste the 64-character code";
+  const remember=checkbox(s,"Remember the unlocked packet on this trusted browser",false);
+  const unlock=btn(s,"Unlock questionnaire",async()=>{
+    unlock.disabled=true;msg("Loading the encrypted questionnaire…");
+    try{
+      const response=await fetch("./review-packet.enc.json?v=access1",{cache:"no-store",credentials:"omit",redirect:"error"});
+      check(response.ok,"Could not load the encrypted questionnaire (HTTP "+response.status+").");
+      const bytes=await decryptReviewBundle(await response.json(),code.value);
+      code.value="";
+      await init(bytes,remember.checked);
+    }finally{unlock.disabled=false}
+  });
+  code.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();unlock.click()}});
+  const fallback=el("details",null,s);el("summary","Alternative: import an existing review packet",fallback);
+  link(fallback,"Open private packet on GitHub",PACKET_URL);
+  el("p","Only use this if you already have the original JSON or cannot unlock with the access code.",fallback);
+  file(fallback,"Choose original int_review_data.json",async f=>init(new Uint8Array(await f.arrayBuffer()),remember.checked));
+  el("p","This is a dedicated reviewer access code, not your GitHub password or API key. It is never sent to a server. Anyone holding the code can unlock the packet, so share it only with authorized reviewers.",s,"muted");
 }
+
 function plainValue(v){
   if(v===null||v===undefined)return "None";
   if(typeof v==="boolean")return v?"Yes":"No";

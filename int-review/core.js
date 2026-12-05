@@ -30,6 +30,20 @@ async function verifyBlob(bytes){
   check(await digest(all,"SHA-1")===PACKET_BLOB,"File does not match the exact frozen review packet. Download the pinned raw file, not the rendered GitHub page.");
   return validatePacket(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)));
 }
+function base64Bytes(s){return Uint8Array.from(atob(s),x=>x.charCodeAt(0))}
+async function decryptReviewBundle(bundle,accessCode){
+  check(isObj(bundle)&&bundle.version==="INT-FINAL-002C-access-v1"&&bundle.packet_blob===PACKET_BLOB&&bundle.algorithm==="AES-256-GCM"&&bundle.compression==="gzip","Unexpected encrypted review packet.");
+  const code=accessCode.trim();
+  check(/^[0-9a-fA-F]{64}$/.test(code),"Enter the complete 64-character reviewer access code.");
+  check(globalThis.crypto?.subtle&&typeof DecompressionStream!=="undefined","This browser does not support secure packet unlocking. Use a current Chrome, Edge, or Firefox browser.");
+  const rawKey=Uint8Array.from(code.match(/../g),x=>parseInt(x,16));
+  const key=await crypto.subtle.importKey("raw",rawKey,{name:"AES-GCM"},false,["decrypt"]);
+  let compressed;
+  try{compressed=await crypto.subtle.decrypt({name:"AES-GCM",iv:base64Bytes(bundle.iv),tagLength:128},key,base64Bytes(bundle.ciphertext));}
+  catch{throw Error("Access code incorrect or encrypted packet damaged. Copy the exact code from the private repository.");}
+  const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
 function validatePacket(d){
   check(isObj(d)&&d.version===VERSION&&d.source_commit===SOURCE&&d.source_repository==="ryanisarobot/SoftRobotControlHub","Wrong packet version.");
   check(Array.isArray(d.cases)&&d.cases.length===88&&Array.isArray(d.prior_cases)&&d.prior_cases.length===282,"Wrong packet coverage.");
@@ -116,4 +130,4 @@ function issueDetails(p){
   const url=REPO+"/issues/new?"+new URLSearchParams({title,body});
   return {body,url:url.length<=6500?url:REPO+"/issues/new?"+new URLSearchParams({title}),prefilled:url.length<=6500};
 }
-if(typeof module!=="undefined")module.exports={canonical,validateCorrection,validateDecision,checkProgress,submission,issueDetails,fingerprint,FLAGS,ATTEST,VERSION,SOURCE,PACKET_BLOB,describeAction,labelChoices,correctionFromForm,reviewSummary};
+if(typeof module!=="undefined")module.exports={canonical,validateCorrection,validateDecision,checkProgress,submission,issueDetails,fingerprint,FLAGS,ATTEST,VERSION,SOURCE,PACKET_BLOB,decryptReviewBundle,describeAction,labelChoices,correctionFromForm,reviewSummary};
