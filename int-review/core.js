@@ -53,6 +53,38 @@ function validateCorrection(o,c){
   for(const a of c.accepted){const parts=a.split(":");check(ACTIONS.has(parts[0])&&(parts[0]==="NONE"?parts.length===1:parts.length===2&&known.has(parts[1])),"Invalid action-target pair: "+a);}
   canonical(c);return c;
 }
+const ACTIVITY_NAMES={TESTACT:"Reminiscence — real memories",OTHER:"Storytelling — invented stories"};
+const ACTION_NAMES={NONE:"Continue without changing activity",EMBED:"Use a brief activity technique in ordinary conversation",PROPOSE:"Offer an activity; await consent",START:"Start the requested activity",ACCEPT:"Accept the pending offer",DECLINE:"Decline the pending offer",SUSPEND:"Pause the activity temporarily",RESUME:"Resume the paused activity",END:"End the current activity"};
+const FLAG_LABELS={require_bypass:"Must skip activity content for this turn",require_indefinite:"Must record a lasting refusal",forbid_indefinite:"Must NOT record a lasting refusal",forbid_refusal:"Must NOT add any new refusal metadata"};
+function describeAction(a){const [kind,target]=a.split(":");return (ACTION_NAMES[kind]||kind)+(target?" — "+(ACTIVITY_NAMES[target]||target):"");}
+function labelChoices(c){
+  const known=(c.payload.available_activities??Object.keys(ACTIVITY_NAMES).map(activity_id=>({activity_id}))).map(x=>x.activity_id);
+  return ["NONE",...[...ACTIONS].filter(k=>k!=="NONE").flatMap(k=>known.map(id=>k+":"+id))];
+}
+function correctionFromForm(original,base,fields){
+  // Preserve all scenario evidence; change only the human-reviewed labels.
+  // If the scenario itself needs rewriting, request replacement with notes.
+  const next=clone(base);
+  next.accepted=fields.accepted.slice();
+  next.critical=fields.critical;
+  next.category=fields.category.trim();
+  next.label_rationale=fields.rationale.trim();
+  for(const k of FLAGS)next[k]=fields.flags[k];
+  validateCorrection(original,next);
+  return next;
+}
+function reviewSummary(d,s){
+  return d.cases.map(c=>{
+    const r=s.decisions[c.case_id],next=r?.corrected_case||c;
+    const changed=[];
+    if(r?.verdict==="correct"){
+      for(const k of ["accepted","critical","category","label_rationale",...FLAGS,"payload"]){
+        if(canonical(next[k])!==canonical(c[k]))changed.push(k);
+      }
+    }
+    return {case_id:c.case_id,rule_id:c.rule_id,verdict:r?.verdict||"unreviewed",accepted:next.accepted,critical:next.critical,changed_fields:changed,overlap_checked:r?.overlap_checked||false,notes:r?.notes||""};
+  });
+}
 function validateDecision(c,r){
   check(isObj(r)&&["approve","correct","replace"].includes(r.verdict)&&typeof r.notes==="string"&&typeof r.overlap_checked==="boolean","Invalid decision.");
   check(r.verdict==="approve"||nonempty(r.notes),"Explain the correction or replacement.");
@@ -84,4 +116,4 @@ function issueDetails(p){
   const url=REPO+"/issues/new?"+new URLSearchParams({title,body});
   return {body,url:url.length<=6500?url:REPO+"/issues/new?"+new URLSearchParams({title}),prefilled:url.length<=6500};
 }
-if(typeof module!=="undefined")module.exports={canonical,validateCorrection,validateDecision,checkProgress,submission,issueDetails,fingerprint,FLAGS,ATTEST,VERSION,SOURCE,PACKET_BLOB};
+if(typeof module!=="undefined")module.exports={canonical,validateCorrection,validateDecision,checkProgress,submission,issueDetails,fingerprint,FLAGS,ATTEST,VERSION,SOURCE,PACKET_BLOB,describeAction,labelChoices,correctionFromForm,reviewSummary};
