@@ -22,15 +22,15 @@ async function init(bytes,remember){
   const next=data.cases.findIndex(c=>!session.decisions[c.case_id]);index=next<0?0:next;render();msg("Verified 88 cases. Private packet loaded locally.")
 }
 function setup(){
-  root.replaceChildren();const s=el("section",null,root);el("h2","Load the private review packet",s);
-  el("p","This GitHub Pages interface is public, but the holdout and historical labels are not published. Download the pinned JSON from your private repository while signed in, then choose that file below. The browser verifies its exact Git blob hash before opening it.",s);
-  link(s,"1. Open private packet on GitHub",PACKET_URL);el("p","Use GitHub's Download raw file button. Do not save the rendered web page. This is a one-time import if you choose to remember the packet.",s);
+  document.getElementById("packet-access").hidden=false;
+  root.replaceChildren();const s=el("section",null,root);el("h2","Import the downloaded review packet",s);
+  el("p","Choose the exact downloaded JSON. Its Git blob hash is verified before the cases are displayed.",s);
   const remember=checkbox(s,"Remember private packet on this browser (only on a trusted computer)",true);
-  file(s,"2. Choose downloaded int_review_data.json",async f=>init(new Uint8Array(await f.arrayBuffer()),remember.checked));
+  file(s,"Choose downloaded int_review_data.json",async f=>init(new Uint8Array(await f.arrayBuffer()),remember.checked));
   el("p","No credentials or API keys are entered into this page. GitHub authentication is used only on GitHub.",s,"muted");
 }
 function render(){
-  if(!data){setup();return}root.replaceChildren();
+  if(!data){setup();return}document.getElementById("packet-access").hidden=true;root.replaceChildren();
   const top=el("section",null,root),d=session.decisions,done=Object.keys(d).length;
   const p=el("progress",null,top);p.max=88;p.value=done;
   const g=el("div",null,top,"grid");
