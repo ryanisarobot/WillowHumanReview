@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Validate and stage the seven permitted public assets
+      - name: Validate and stage the explicit public asset allowlist
         run: |
           printf '%s  %s\n' 5f0e16ec90aefbfd3ec303cdbc307abe4c601ab2a18770b0121c870bf2938042 blind_packet.json | sha256sum -c -
           node --check core.js
@@ -24,8 +24,12 @@ jobs:
           node --check hosted.js
           node --test test_orientation.js
           node -e 'const p=require("./blind_packet.json");require("./core.js").validatePacket(p);console.log("Validated "+p.cases.length+" blind scenarios")'
-          mkdir _site
+          node --check int-review/core.js
+          node --check int-review/app.js
+          node --test int-review/test.js
+          mkdir -p _site/int-review
           cp index.html styles.css core.js review.js hosted.js blind_packet.json .nojekyll _site/
+          cp int-review/index.html int-review/style.css int-review/core.js int-review/app.js _site/int-review/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
